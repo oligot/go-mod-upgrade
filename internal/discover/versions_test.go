@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -149,6 +150,28 @@ func TestParseTimesMissingTimeDecodesToZero(t *testing.T) {
 	}
 	if got, ok := times["v1.0.0"]; !ok || !got.IsZero() {
 		t.Errorf("parseTimes()[v1.0.0] = %s, ok = %t, want the zero time", got, ok)
+	}
+}
+
+func TestParseTimesErroredVersionDecodesToZero(t *testing.T) {
+	// Captured `go list -m -e -json` output: resty's v2.0.0-rc.3 tag has a go.mod
+	// without the /v2 suffix, so go reports an Error and no Time for it. The
+	// valid version must keep its time, and the errored one must be zero so the
+	// cooldown skips it.
+	out, err := os.ReadFile("testdata/list-times-errors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	times, err := parseTimes(out)
+	if err != nil {
+		t.Fatalf("parseTimes() returned unexpected error: %v", err)
+	}
+	if got, ok := times["v2.0.0-rc.3"]; !ok || !got.IsZero() {
+		t.Errorf("parseTimes()[v2.0.0-rc.3] = %s, ok = %t, want the zero time", got, ok)
+	}
+	want := time.Date(2025, 1, 23, 6, 14, 46, 0, time.UTC)
+	if got := times["v2.16.5"]; !got.Equal(want) {
+		t.Errorf("parseTimes()[v2.16.5] = %s, want %s", got, want)
 	}
 }
 
