@@ -55,6 +55,16 @@ Colors in module names help identify the update type:
 * green for a patch update
 * red for a prerelease update
 
+To print the upgrades as JSON (including held-back modules and discovery warnings), add `--json`:
+```
+go-mod-upgrade --list --json
+```
+
+Pass module paths as arguments to restrict listing, selection and `--force` to those modules (flags go before the paths):
+```
+go-mod-upgrade --force github.com/foo/bar github.com/foo/baz
+```
+
 ### Cooldown
 
 To avoid adopting a version the moment it is released, use the `--cooldown` flag
@@ -96,25 +106,42 @@ as a hard guarantee against a compromised release.
 
 Additional options can be specified via the CLI global options:
 
-``` 
+```
 GLOBAL OPTIONS:
-   --pagesize value, -p value  Specify page size (default: 10)
-   --force, -f                 Force update all modules in non-interactive mode (default: false)
-   --list, -l                  List available module upgrades without interactivity (default: false)
-   --verbose, -v               Verbose mode (default: false)
-   --hook value                Hook to execute for each updated module
-   --ignore value, -i value    Ignore modules matching the given regular expression
-   --no-major                  Disable checking for major version updates (default: false)
-   --no-cache                  Skip the disk cache when checking for major version updates (default: false)
-   --cooldown value, -c value  Only consider versions published at least this long ago (e.g. 7, 7d, 12h, 30m)
-   --help, -h                  show help (default: false)
-   --version                   print the version (default: false)
+   --pagesize int, -p int                                     Specify page size (default: 10)
+   --force, -f                                                Update all modules (or the given ones) in non-interactive mode
+   --list, -l                                                 List available module upgrades without interactivity
+   --verbose, -v                                              Verbose mode
+   --hook string                                              Hook to execute for each updated module
+   --ignore string, -i string [ --ignore string, -i string ]  Ignore modules matching the given regular expression
+   --no-major                                                 Disable checking for major version updates
+   --no-cache                                                 Skip the disk cache when checking for major version updates
+   --json                                                     With --list, print the upgrades as JSON
+   --cooldown string, -c string                               Only consider versions published at least this long ago (e.g. 7, 7d, 12h, 30m)
+   --help, -h                                                 show help
+   --version                                                  print the version
 ```
 
 Major version lookups are cached on disk for 24 hours in
 `os.UserCacheDir()/go-mod-upgrade` (`~/Library/Caches/go-mod-upgrade` on macOS,
 `$XDG_CACHE_HOME/go-mod-upgrade` or `~/.cache/go-mod-upgrade` on Linux). Set
 `GOMODUPGRADE_CACHE_DIR` to use a different directory.
+
+## Agent skill
+
+The `go-mod-upgrade` skill lets a coding agent do the upgrade for you: it lists the available upgrades, applies the ones you pick,
+builds and tests, and migrates or reverts breaking major versions one at a time. Changes are left staged for review.
+
+Install it for Claude Code, Codex and Cursor with
+```
+npx skills add oligot/go-mod-upgrade
+```
+or, in Claude Code, with
+```
+/plugin marketplace add oligot/go-mod-upgrade
+/plugin install go-mod-upgrade@go-mod-upgrade
+```
+or copy [`skills/go-mod-upgrade`](skills/go-mod-upgrade) into your agent's skills directory.
 
 ## Changelog
 

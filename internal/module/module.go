@@ -63,6 +63,28 @@ func (mod *Module) FormatName(length int) string {
 	return c(padRight(mod.Name, length))
 }
 
+// Type classifies the upgrade as "major", "minor" or "patch".
+func (mod *Module) Type() string {
+	switch {
+	case mod.IsMajorUpgrade || mod.To.Major() > mod.From.Major():
+		return "major"
+	case mod.To.Minor() > mod.From.Minor():
+		return "minor"
+	default:
+		return "patch"
+	}
+}
+
+// Prerelease reports whether the target version has a prerelease suffix.
+func (mod *Module) Prerelease() bool {
+	return mod.To.Prerelease() != ""
+}
+
+// Unstable reports whether the current version is a 0.x version.
+func (mod *Module) Unstable() bool {
+	return mod.From.Major() == 0
+}
+
 func (mod *Module) FormatFrom(length int) string {
 	c := color.New(color.FgBlue).SprintFunc()
 	return c(padRight(mod.From.String(), length))

@@ -1,5 +1,5 @@
 *.swp
-go-mod-upgrade
+/go-mod-upgrade
 
 bin/
 dist/

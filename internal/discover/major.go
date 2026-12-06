@@ -2,6 +2,7 @@ package discover
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"os/exec"
 	"strings"
@@ -25,14 +26,12 @@ const directDepsFormat = "{{if not (or .Main .Indirect)}}{{.Path}} {{.Version}}{
 // and a log line written while the spinner is drawing corrupts the line. A
 // failed lookup is never fatal — a module the API can't answer for is one that
 // keeps its patch and minor upgrades.
-func (d Discoverer) MajorUpgrades(noCache bool) ([]module.Module, []func()) {
+func (d Discoverer) MajorUpgrades(noCache bool) ([]module.Module, []func(), []string) {
 	var logs []func()
 
 	deps, err := d.DirectDependencies()
 	if err != nil {
-		return nil, []func(){func() {
-			log.WithError(err).Warn("skipping major version check: failed to list direct dependencies")
-		}}
+		return nil, nil, []string{"skipping major version check: failed to list direct dependencies: " + err.Error()}
 	}
 	before := len(deps)
 	deps = filterPrivateModules(deps, d.goEnv("GOPRIVATE"))
@@ -45,7 +44,7 @@ func (d Discoverer) MajorUpgrades(noCache bool) ([]module.Module, []func()) {
 		log.WithField("count", len(deps)).Debug("checked direct dependencies for major version upgrades")
 	})
 
-	upgrades, fetchLogs := fetchMajorUpgrades(deps, noCache)
+	upgrades, fetchLogs, warnings := fetchMajorUpgrades(deps, noCache)
 	logs = append(logs, fetchLogs...)
 
 	var kept []module.Module
@@ -55,7 +54,7 @@ func (d Discoverer) MajorUpgrades(noCache bool) ([]module.Module, []func()) {
 		}
 		kept = append(kept, up)
 	}
-	return kept, logs
+	return kept, logs, warnings
 }
 
 // DirectDependencies maps each direct dependency of d.Dir to its version.
@@ -110,7 +109,7 @@ func filterPrivateModules(deps map[string]string, goprivate string) map[string]s
 }
 
 // fetchMajorUpgrades asks pkg.go.dev about every dependency concurrently.
-func fetchMajorUpgrades(directDeps map[string]string, noCache bool) ([]module.Module, []func()) {
+func fetchMajorUpgrades(directDeps map[string]string, noCache bool) ([]module.Module, []func(), []string) {
 	var (
 		wg        sync.WaitGroup
 		mu        sync.Mutex
@@ -175,11 +174,9 @@ func fetchMajorUpgrades(directDeps map[string]string, noCache bool) ([]module.Mo
 	}
 
 	wg.Wait()
+	var warnings []string
 	if failures > 0 {
-		n := failures
-		logs = append(logs, func() {
-			log.WithField("count", n).Warn("some major version lookups failed; run with --verbose for details")
-		})
+		warnings = append(warnings, fmt.Sprintf("some major version lookups failed (%d); run with --verbose for details", failures))
 	}
-	return results, logs
+	return results, logs, warnings
 }

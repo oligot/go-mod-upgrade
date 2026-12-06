@@ -2,6 +2,12 @@
 
 ## [0.14.0] - Unreleased
 
+### Added
+
+- Accept module paths as arguments to restrict listing, selection and --force to those modules
+- Add `--json` flag to print `--list` output as JSON, including held-back modules and discovery warnings
+- Add an agent skill for Claude Code, Codex and Cursor that upgrades dependencies, builds and tests, and migrates or reverts breaking majors
+
 ### Fixed
 
 - Fall back to an older version under `--cooldown` when one of the module's tags can't be resolved, instead of holding the whole module back
@@ -191,6 +197,7 @@ _When upgrading: major version updates are now offered by default, and accepting
 
 _Initial release._
 
+[0.14.0]: https://github.com/oligot/go-mod-upgrade/compare/v0.13.0...main
 [0.13.0]: https://github.com/oligot/go-mod-upgrade/releases/tag/v0.13.0
 [0.12.0]: https://github.com/oligot/go-mod-upgrade/releases/tag/v0.12.0
 [0.11.0]: https://github.com/oligot/go-mod-upgrade/releases/tag/v0.11.0
