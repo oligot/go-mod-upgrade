@@ -25,15 +25,24 @@ type AppEnv struct {
 	Verbose  bool
 	Force    bool
 	List     bool
+	JSON     bool
 	PageSize int
 	Hook     string
 	Ignore   []string
 	NoMajor  bool
 	NoCache  bool
 	Cooldown string
+	// Only restricts the upgrade to these module paths; empty means all.
+	Only []string
+
+	// window is the parsed Cooldown, set by Run.
+	window time.Duration
 }
 
 func (app *AppEnv) Run() error {
+	if app.JSON && !app.List {
+		return errors.New("--json requires --list")
+	}
 	if app.Verbose {
 		log.SetLevel(log.DebugLevel)
 	}
@@ -41,13 +50,12 @@ func (app *AppEnv) Run() error {
 	if err != nil {
 		return err
 	}
-	var window time.Duration
 	if app.Cooldown != "" {
-		window, err = cooldown.ParseDuration(app.Cooldown)
+		app.window, err = cooldown.ParseDuration(app.Cooldown)
 		if err != nil {
 			return err
 		}
-		log.WithField("cooldown", window).Debug("Cooldown window")
+		log.WithField("cooldown", app.window).Debug("Cooldown window")
 	}
 	// Deliberately not routed through discover.Exec: that sets GOWORK=off,
 	// which would make this always report "off" and break workspace detection.
@@ -61,15 +69,37 @@ func (app *AppEnv) Run() error {
 		return err
 	}
 
+	// Every directory is discovered before any is acted on, so that module
+	// arguments are checked against the whole walk before anything changes.
+	var results []dirResult
 	for _, path := range paths {
 		dir := path
 		if !filepath.IsAbs(path) {
 			dir = filepath.Join(filepath.Dir(gowork), path)
 		}
-		log.WithField("dir", dir).Info("Using directory")
-		if err := app.runDir(dir, ignore, window); err != nil {
+		log.WithField("dir", dir).Debug("Discovering directory")
+		r, err := app.discoverDir(dir, ignore, app.window)
+		if err != nil {
+			return err
+		}
+		results = append(results, r)
+	}
+	results, err = selectModules(results, app.Only)
+	if err != nil {
+		return err
+	}
+	if app.JSON {
+		return writeReport(os.Stdout, results)
+	}
+	for _, r := range results {
+		// A directory with none of the named modules has nothing to say:
+		// "All modules are up to date" there would be misleading.
+		if len(app.Only) > 0 && len(r.modules) == 0 && len(r.held) == 0 {
+			continue
+		}
+		if err := app.actDir(r); err != nil {
 			// Ctrl+C means stop the whole walk, not just this module: handle
-			// the abort here rather than inside runDir.
+			// the abort here rather than inside actDir.
 			if errors.Is(err, prompt.ErrAborted) {
 				log.Info("Bye")
 				return nil
@@ -108,8 +138,17 @@ func workspacePaths(gowork string) ([]string, error) {
 	return paths, nil
 }
 
-// runDir discovers and updates the modules of one module directory.
-func (app *AppEnv) runDir(dir string, ignore []*regexp.Regexp, window time.Duration) error {
+// dirResult is what discovery found in one module directory.
+type dirResult struct {
+	dir      string
+	modules  []module.Module
+	held     []cooldown.Held
+	warnings []string
+}
+
+// discoverDir finds the upgradable modules of one module directory, applying
+// the cooldown window. It prints nothing to stdout.
+func (app *AppEnv) discoverDir(dir string, ignore []*regexp.Regexp, window time.Duration) (dirResult, error) {
 	d := discover.Discoverer{Run: discover.Exec, Dir: dir, Ignore: ignore}
 	found, err := withSpinner(" Discovering modules...", func() (discovered, error) {
 		modules, err := d.Modules()
@@ -119,22 +158,25 @@ func (app *AppEnv) runDir(dir string, ignore []*regexp.Regexp, window time.Durat
 		if app.NoMajor {
 			return discovered{modules: modules}, nil
 		}
-		major, logs := d.MajorUpgrades(app.NoCache)
-		return discovered{modules: append(modules, major...), logs: logs}, nil
+		major, logs, warnings := d.MajorUpgrades(app.NoCache)
+		return discovered{modules: append(modules, major...), logs: logs, warnings: warnings}, nil
 	})
 	if err != nil {
-		return err
+		return dirResult{}, err
 	}
 	// Held until the spinner has stopped: a log line drawn over it corrupts
 	// the line.
 	for _, logFn := range found.logs {
 		logFn()
 	}
+	for _, w := range found.warnings {
+		log.Warn(w)
+	}
 	modules := found.modules
 	// Asked per directory: workspace members can pin different toolchains.
 	supported, err := d.ToolsSupported()
 	if err != nil {
-		return err
+		return dirResult{}, err
 	}
 	log.WithFields(log.Fields{
 		"dir":       dir,
@@ -143,7 +185,7 @@ func (app *AppEnv) runDir(dir string, ignore []*regexp.Regexp, window time.Durat
 	if supported {
 		toolModules, err := withSpinner(" Discovering tool modules...", d.Tools)
 		if err != nil {
-			return err
+			return dirResult{}, err
 		}
 		modules = append(modules, toolModules...)
 	}
@@ -151,37 +193,44 @@ func (app *AppEnv) runDir(dir string, ignore []*regexp.Regexp, window time.Durat
 	var held []cooldown.Held
 	if window > 0 {
 		modules, held = cooldown.Filter(modules, window, time.Now(), d.Versions)
-		printHeld(held, window)
 	}
+	return dirResult{dir: dir, modules: modules, held: held, warnings: found.warnings}, nil
+}
 
-	if len(modules) == 0 {
+// actDir reports what discovery found in one directory, then lists, updates or
+// prompts for its modules.
+func (app *AppEnv) actDir(r dirResult) error {
+	log.WithField("dir", r.dir).Info("Using directory")
+	printHeld(r.held, app.window)
+	if len(r.modules) == 0 {
 		// Everything held back by cooldown is not the same as everything being
 		// up to date, and printHeld has already said so.
-		if len(held) == 0 {
+		if len(r.held) == 0 {
 			fmt.Println("All modules are up to date")
 		}
 		return nil
 	}
 	if app.List {
-		listModules(modules)
+		listModules(r.modules)
 		return nil
 	}
 	if app.Force {
 		log.Debug("Update all modules in non-interactive mode...")
-		return update(dir, modules, app.Hook)
+		return update(r.dir, r.modules, app.Hook)
 	}
-	selected, err := prompt.Choose(modules, app.PageSize)
+	selected, err := prompt.Choose(r.modules, app.PageSize)
 	if err != nil {
 		return err
 	}
-	return update(dir, selected, app.Hook)
+	return update(r.dir, selected, app.Hook)
 }
 
 // discovered is what one discovery pass produces: the modules, plus the log
 // lines that pass deferred until the spinner was gone.
 type discovered struct {
-	modules []module.Module
-	logs    []func()
+	modules  []module.Module
+	logs     []func()
+	warnings []string
 }
 
 // withSpinner runs fn behind the discovery spinner and clears the line
@@ -193,13 +242,15 @@ func withSpinner[T any](suffix string, fn func() (T, error)) (T, error) {
 		return zero, err
 	}
 	s.Suffix = suffix
+	// stderr keeps stdout for results only.
+	s.Writer = os.Stderr
 	s.Start()
 
 	result, err := fn()
 
 	s.Stop()
 	// Clear line
-	fmt.Printf("\r%s\r", strings.Repeat(" ", len(s.Suffix)+1))
+	fmt.Fprintf(os.Stderr, "\r%s\r", strings.Repeat(" ", len(s.Suffix)+1))
 	return result, err
 }
 

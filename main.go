@@ -58,9 +58,10 @@ func main() {
 	cli.VersionPrinter = versionPrinter
 
 	cliapp := &cli.Command{
-		Name:    "go-mod-upgrade",
-		Usage:   "Update outdated Go dependencies interactively",
-		Version: version,
+		Name:      "go-mod-upgrade",
+		Usage:     "Update outdated Go dependencies interactively",
+		Version:   version,
+		ArgsUsage: "[module ...]",
 		Flags: []cli.Flag{
 			&cli.IntFlag{
 				Name:        "pagesize",
@@ -73,7 +74,7 @@ func main() {
 				Name:        "force",
 				Aliases:     []string{"f"},
 				Value:       false,
-				Usage:       "Force update all modules in non-interactive mode",
+				Usage:       "Update all modules (or the given ones) in non-interactive mode",
 				Destination: &app.Force,
 			},
 			&cli.BoolFlag{
@@ -114,6 +115,11 @@ func main() {
 				Usage:       "Skip the disk cache when checking for major version updates",
 				Destination: &app.NoCache,
 			},
+			&cli.BoolFlag{
+				Name:        "json",
+				Usage:       "With --list, print the upgrades as JSON",
+				Destination: &app.JSON,
+			},
 			&cli.StringFlag{
 				Name:        "cooldown",
 				Aliases:     []string{"c"},
@@ -122,6 +128,7 @@ func main() {
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
+			app.Only = cmd.Args().Slice()
 			return app.Run()
 		},
 		UseShortOptionHandling: true,

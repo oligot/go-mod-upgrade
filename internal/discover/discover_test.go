@@ -143,3 +143,15 @@ func TestToolsSupportedRunsInTheModuleDir(t *testing.T) {
 		t.Errorf("calls = %v, want exactly one %v", r.calls, want)
 	}
 }
+
+func TestMajorUpgradesWarnsWhenDirectDependenciesFail(t *testing.T) {
+	d := Discoverer{Run: (&recorder{errs: []error{errors.New("boom")}}).run}
+	mods, _, warnings := d.MajorUpgrades(true)
+	if len(mods) != 0 {
+		t.Errorf("mods = %v, want none", mods)
+	}
+	want := []string{"skipping major version check: failed to list direct dependencies: boom"}
+	if !slices.Equal(warnings, want) {
+		t.Errorf("warnings = %v, want %v", warnings, want)
+	}
+}

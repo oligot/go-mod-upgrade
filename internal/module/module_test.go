@@ -228,3 +228,37 @@ func TestFormatCooldownShowsHeldVersionAndAge(t *testing.T) {
 		t.Errorf("FormatCooldown() = %q, want a leading space so it appends cleanly to a row", got)
 	}
 }
+
+func TestClassification(t *testing.T) {
+	tests := []struct {
+		from, to   string
+		major      bool
+		typ        string
+		prerelease bool
+		unstable   bool
+	}{
+		{"1.8.0", "2.0.1", true, "major", false, false},
+		{"0.9.0", "1.0.0", false, "major", false, true},
+		{"1.2.0", "1.3.0", false, "minor", false, false},
+		{"1.2.3", "1.2.4", false, "patch", false, false},
+		{"1.2.3-rc.1", "1.2.3", false, "patch", false, false},
+		{"1.2.3", "1.3.0-rc.1", false, "minor", true, false},
+		{"0.3.1", "0.4.0", false, "minor", false, true},
+		{"0.0.0-20240101000000-abcdefabcdef", "0.0.0-20250101000000-abcdefabcdef", false, "patch", true, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.from+"->"+tt.to, func(t *testing.T) {
+			m := mod(t, "example.com/m", tt.from, tt.to)
+			m.IsMajorUpgrade = tt.major
+			if got := m.Type(); got != tt.typ {
+				t.Errorf("Type() = %q, want %q", got, tt.typ)
+			}
+			if got := m.Prerelease(); got != tt.prerelease {
+				t.Errorf("Prerelease() = %v, want %v", got, tt.prerelease)
+			}
+			if got := m.Unstable(); got != tt.unstable {
+				t.Errorf("Unstable() = %v, want %v", got, tt.unstable)
+			}
+		})
+	}
+}

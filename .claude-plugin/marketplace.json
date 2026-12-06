@@ -1,0 +1,11 @@
+{
+  "name": "go-mod-upgrade",
+  "owner": { "name": "Olivier Ligot" },
+  "plugins": [
+    {
+      "name": "go-mod-upgrade",
+      "source": "./",
+      "description": "Upgrade Go dependencies with go-mod-upgrade: build, test, and migrate or revert breaking majors."
+    }
+  ]
+}
