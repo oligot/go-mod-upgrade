@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.0] - Unreleased
+
+### Fixed
+
+- Fall back to an older version under `--cooldown` when one of the module's tags can't be resolved, instead of holding the whole module back
+
 ## [0.13.0] - 2026-10-18
 
 _When upgrading: major version updates are now offered by default, and accepting one rewrites import paths across the module — pass `--no-major` to keep the previous patch-and-minor-only behaviour. `--ignore` values are now regular expressions, so anchor a pattern with `^…$` to match a whole module path, and an invalid pattern is a hard error._

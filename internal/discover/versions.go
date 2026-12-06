@@ -34,7 +34,10 @@ func (d Discoverer) Versions(name string, after *semver.Version) ([]cooldown.Ver
 		return nil, nil
 	}
 
-	queries := []string{"list", "-m", "-json"}
+	// -e reports a version go can't resolve (a tag whose go.mod declares another
+	// module path, for example) as an Error entry without a Time, instead of
+	// failing the whole query and holding back every other version with it.
+	queries := []string{"list", "-m", "-e", "-json"}
 	for _, v := range newer {
 		// Original preserves the v prefix, which is how go list reports versions.
 		queries = append(queries, name+"@"+v.Original())

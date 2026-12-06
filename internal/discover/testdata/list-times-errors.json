@@ -1,0 +1,13 @@
+{
+	"Path": "github.com/go-resty/resty/v2",
+	"Version": "v2.0.0-rc.3",
+	"Error": {
+		"Err": "github.com/go-resty/resty/v2@v2.0.0-rc.3: invalid version: go.mod has non-.../v2 module path \"github.com/go-resty/resty\" (and .../v2/go.mod does not exist) at revision v2.0.0-rc.3"
+	}
+}
+{
+	"Path": "github.com/go-resty/resty/v2",
+	"Version": "v2.16.5",
+	"Time": "2025-01-23T06:14:46Z",
+	"GoVersion": "1.20"
+}
